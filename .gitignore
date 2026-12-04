@@ -1,0 +1,4 @@
+node_modules/
+tests/fixtures/
+tests/shots/
+.DS_Store

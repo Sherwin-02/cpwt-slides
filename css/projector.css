@@ -1,0 +1,45 @@
+/* Projector window: only the live slide, on black. */
+:root {
+  --wine: #3A0B16;
+  --cream: #F8EFDD;
+  --apricot: #F2B78E;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Tamil Sangam MN", "Noto Sans Tamil", "Helvetica Neue", Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: var(--font); }
+body.idle { cursor: none; }
+.stage { position: fixed; inset: 0; background: #000; }
+.layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #000;
+  opacity: 0;
+  transition-property: opacity;
+  transition-timing-function: ease-in-out;
+}
+.layer.in { opacity: 1; }
+.layer img, .layer video { width: 100%; height: 100%; object-fit: contain; display: block; }
+.layer.home { background: var(--wine); }
+.layer.home.picture { background: #000; }
+.home-logo { width: min(42vh, 50vw); height: auto; }
+.hint {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 18px;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.72);
+  color: var(--cream);
+  font-size: 16px;
+  z-index: 10;
+}
+.hint strong { color: var(--apricot); }
+body.full .hint { display: none; }
+.hint[hidden] { display: none; }
