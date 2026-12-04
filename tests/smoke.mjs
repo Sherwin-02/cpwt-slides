@@ -228,6 +228,32 @@ await proj.keyboard.press('ArrowRight');
 await host.waitForFunction(() => window.cpwt.state.live.type === 'slide');
 check(true, 'keys pressed on the projector window reach the presenter');
 
+// Show on click: a single click in the list goes straight to the projector.
+await host.bringToFront();
+await host.evaluate(() => window.cpwt.showHome());
+await host.check('#showOnClick');
+await host.click('.card[data-id] >> nth=1');
+await proj.waitForFunction((k) => window.cpwtProjector.current.key === k, await liveKey());
+check(await host.evaluate(() => window.cpwt.state.live.type === 'slide' && window.cpwt.state.live.slide.id === window.cpwt.state.show.slides[1].id), 'with Show on click ticked, clicking a slide shows it');
+await host.uncheck('#showOnClick');
+await host.click('.card[data-id] >> nth=0');
+await host.waitForTimeout(300);
+check(await host.evaluate(() => window.cpwt.state.live.slide.id === window.cpwt.state.show.slides[1].id && window.cpwt.state.nextId === window.cpwt.state.show.slides[0].id), 'with it unticked, clicking only cues the slide');
+
+// Losing page full screen: the projector stretches over its screen and asks for a click.
+await proj.bringToFront();
+await proj.mouse.click(300, 200);
+const gotFull = await proj.waitForFunction(() => !!document.fullscreenElement, null, { timeout: 3000 }).then(() => true, () => false);
+if (gotFull) {
+  await proj.evaluate(() => document.exitFullscreen());
+  await proj.waitForFunction(() => !document.fullscreenElement && document.getElementById('hintText').textContent.includes('interrupted'));
+  check(true, 'projector notices full screen was lost and offers to restore it');
+  await proj.keyboard.press('ArrowRight');
+  await proj.waitForFunction(() => !!document.fullscreenElement, null, { timeout: 3000 }).then(() => check(true, 'a key press on the projector restores full screen'), () => check(false, 'a key press on the projector restores full screen'));
+} else {
+  console.log('SKIP  headless Chromium gave no page full screen');
+}
+
 // Reload keeps the show.
 await host.reload();
 await host.waitForFunction(() => window.cpwt && window.cpwt.state.show && window.cpwt.state.show.slides.length === 4);

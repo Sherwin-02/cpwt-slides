@@ -9,7 +9,7 @@ import { sectionsOf, normalize, groupsOf, lastSectionId, moveSlideTo } from './s
 import { ask, tell } from './ask.js';
 import { setupRemoteHost, openPairingSheet } from './remote-host.js';
 
-export const APP_VERSION = '0.1.0';
+export const APP_VERSION = '0.2.0';
 const CHANNEL = 'cpwt-slides-projector';
 const GO_GUARD_MS = 400;
 const COLLAPSE_KEY = 'cpwt-slides.collapsed';
@@ -18,7 +18,7 @@ const FADE_CHOICES = [0.3, 0.5, 0.8, 1, 1.5, 2, 3];
 const state = {
   shows: [],
   show: null,
-  settings: { fadeMs: 800 },
+  settings: { fadeMs: 800, showOnClick: false },
   editing: false,
   // What the projector shows. A slide is copied when it goes live, so edits
   // to the list never change what is on screen.
@@ -280,6 +280,9 @@ function buildShell() {
       el('button', { class: 'btn', id: 'backBtn', type: 'button', title: 'Previous slide (← or Page Up)', onclick: back }, '◀ Back'),
       el('button', { class: 'btn go', id: 'goBtn', type: 'button', title: 'Show the next slide (Space, → or Page Down)', onclick: go }, 'GO ▶'),
       el('div', { class: 'next-box' }, el('span', { class: 'next-tag' }, 'Next'), el('span', { class: 'next-name', id: 'nextName' }, '–')),
+      el('label', { class: 'click-show', title: 'When ticked, clicking a slide in the list puts it on the projector straight away' },
+        el('input', { type: 'checkbox', id: 'showOnClick', onchange: (e) => setShowOnClick(e.target.checked) }),
+        el('span', {}, 'Show on click')),
       el('button', { class: 'btn state', id: 'homeBtn', type: 'button', 'aria-pressed': 'false', title: 'Show the Home slide (H)', onclick: showHome }, 'Home'),
       el('button', { class: 'btn state', id: 'blackBtn', type: 'button', 'aria-pressed': 'false', title: 'Black screen on or off (B)', onclick: toggleBlack }, 'Black')));
   const sheet = el('dialog', { class: 'sheet', id: 'sheet' });
@@ -329,11 +332,18 @@ function renderStatus() {
   const parts = [];
   if (!projectorOpen()) parts.push(el('span', { class: 'warn' }, 'Projector window not open'));
   else if (state.proj.needsClick) parts.push(el('span', { class: 'warn' }, 'Click the projector screen once to allow video sound'));
-  else if (!state.proj.full) parts.push(el('span', { class: 'warn' }, 'Projector not full screen: click it once'));
+  else if (!state.proj.full) parts.push(el('span', { class: 'warn' }, 'Projector not full screen: click it once, or press ⌃⌘F there'));
   else parts.push('Projector on');
   if (state.remotes) parts.push(` · ${state.remotes} remote${state.remotes > 1 ? 's' : ''}`);
   s.append(...parts);
   $('#projBtn').classList.toggle('primary', !projectorOpen());
+}
+
+function setShowOnClick(on) {
+  state.settings.showOnClick = !!on;
+  db.setMeta('settings', state.settings);
+  $('#showOnClick').checked = state.settings.showOnClick;
+  $('#list').classList.toggle('show-on-click', state.settings.showOnClick);
 }
 
 function toggleEdit() {
@@ -494,9 +504,10 @@ function card(slide, index) {
   el('span', { class: 'btn small edit-hint', 'aria-hidden': 'true' }, 'Edit'));
   node.addEventListener('click', () => {
     if (state.editing) openSlideSheet(slide.id);
+    else if (state.settings.showOnClick) showSlide(slide);
     else cue(slide.id);
   });
-  node.addEventListener('dblclick', () => { if (!state.editing) showSlide(slide); });
+  node.addEventListener('dblclick', () => { if (!state.editing && !state.settings.showOnClick) showSlide(slide); });
   node.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && e.target === node) { e.stopPropagation(); e.preventDefault(); node.click(); }
   });
@@ -942,6 +953,7 @@ export async function startPresenter() {
   renderList();
   renderLive();
   renderNext();
+  setShowOnClick(state.settings.showOnClick);
   renderStatus();
   setInterval(renderStatus, 1000);
   bc.postMessage({ t: 'ping' });
@@ -963,5 +975,5 @@ export async function startPresenter() {
   });
 
   // For automated tests.
-  window.cpwt = { state, go, back, showHome, toggleBlack, cue, showSlide, addFiles, openProjector, snapshot, bus, version: APP_VERSION };
+  window.cpwt = { state, go, back, showHome, toggleBlack, cue, showSlide, addFiles, openProjector, setShowOnClick, snapshot, bus, version: APP_VERSION };
 }

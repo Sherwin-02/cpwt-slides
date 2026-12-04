@@ -262,6 +262,9 @@ input, select, textarea { font: inherit; }
 .next-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .btn.go { background: var(--ok); color: var(--wine-deep); font-size: 20px; padding: 12px 30px; }
 .btn.state[aria-pressed="true"] { background: var(--apricot); color: var(--wine); }
+.click-show { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--apricot); white-space: nowrap; cursor: pointer; }
+.click-show input { width: 18px; height: 18px; accent-color: var(--apricot); }
+.list.show-on-click .card .show-now { display: none; }
 .kbd { font-size: 12px; opacity: 0.7; }
 
 /* Sheets and dialogs */

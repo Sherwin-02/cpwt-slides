@@ -7,7 +7,8 @@ Live app: https://sherwin-02.github.io/cpwt-slides/
 ## Setup on the night
 
 1. On the Mac, open the app in Chrome, with the projector plugged in by HDMI as a second screen (not mirrored).
-2. Press **Projector**. Chrome may ask to manage windows on all your displays: allow it, and the projector window opens on the second screen. Click that window once to make it fill the screen (F switches full screen on or off).
+2. Press **Projector**. Chrome may ask to manage windows on all your displays: allow it, and the projector window opens on the second screen. Click that window once to make it fill the screen, or better, press ⌃⌘F on it (View › Enter Full Screen), which stays full screen when you click the laptop screen. If page full screen drops, the window stretches over the projector screen by itself and the next click or key press on it fills the screen again.
+   If the laptop screen goes grey or the projector leaves full screen whenever you click the laptop, check that System Settings › Desktop & Dock › **Displays have separate Spaces** is on (it needs a log out and back in).
 3. To use a phone as a remote, press **Remote**, scan the code with the phone's camera, then hold the phone's code up to the laptop's camera. Both need to be on the same wifi.
 
 Everything is stored on the laptop and works without internet once the page has been opened online once.
@@ -26,7 +27,7 @@ Everything is stored on the laptop and works without internet once the page has 
 | Next slide | GO | Space, Enter, →, ↓, Page Down | GO |
 | Previous slide | Back | ←, ↑, Page Up | Back |
 | Pick what GO shows next | click a slide | | |
-| Show a slide now | Show (on hover) or double-click | | tap it |
+| Show a slide now | Show (on hover) or double-click; with **Show on click** ticked, a single click | | tap it |
 | Home slide | Home | H | Home |
 | Black screen on/off | Black | B or . | Black |
 | Video play/pause | ▶ / ❚❚ | P | ▶ / ❚❚ |
