@@ -3,7 +3,7 @@
 // Cue Pad lives on the same origin, so only caches starting with PREFIX are
 // ever touched here.
 const PREFIX = 'cpwt-slides-';
-const VERSION = PREFIX + '0.2.0';
+const VERSION = PREFIX + '0.3.0';
 const FILES = [
   './',
   './index.html',
@@ -17,6 +17,7 @@ const FILES = [
   './js/db.js',
   './js/media.js',
   './js/projector.js',
+  './js/pptx.js',
   './js/sections.js',
   './js/util.js',
   './js/pairing.js',

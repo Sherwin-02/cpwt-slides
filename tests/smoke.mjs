@@ -20,10 +20,11 @@ const exists = async (p) => { try { await access(p); return true; } catch { retu
 const picture = path.join(fixtures, 'Welcome.png');
 const video = path.join(fixtures, 'Countdown.webm');
 const pdf = path.join(fixtures, 'Sermon notes.pdf');
-const pptx = path.join(fixtures, 'Old deck.pptx');
+const keynote = path.join(fixtures, 'Old deck.key');
+const pptx = path.join(root, 'tests', 'Church deck.pptx'); // made by tests/make_pptx.py
 if (!(await exists(picture))) execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=1920x1080:duration=1', '-frames:v', '1', picture]);
 if (!(await exists(video))) execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=25:duration=6', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=6', '-c:v', 'libvpx-vp9', '-b:v', '300k', '-c:a', 'libopus', '-shortest', video]);
-if (!(await exists(pptx))) execFileSync('sh', ['-c', `printf 'PK' > "${pptx}"`]);
+if (!(await exists(keynote))) execFileSync('sh', ['-c', `printf 'PK' > "${keynote}"`]);
 
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 const srv = await new Promise((resolve) => {
@@ -65,12 +66,12 @@ await host.waitForFunction(() => window.cpwt && window.cpwt.state.show);
 check(await host.locator('.empty').isVisible(), 'empty show explains how to add slides');
 
 // Add a picture, a 2-page PDF, a video and a PowerPoint file.
-await host.setInputFiles('#filePicker', [picture, pdf, video, pptx]);
+await host.setInputFiles('#filePicker', [picture, pdf, video, keynote]);
 await host.waitForFunction(() => window.cpwt.state.show.slides.length === 4, null, { timeout: 30000 });
 const kinds = await host.evaluate(() => window.cpwt.state.show.slides.map((s) => s.kind + ':' + s.name));
 check(JSON.stringify(kinds) === JSON.stringify(['image:Welcome', 'image:Sermon notes 1', 'image:Sermon notes 2', 'video:Countdown']), `picture, 2 PDF pages and video became slides (${kinds.join(', ')})`);
 await host.waitForSelector('dialog.ask[open]');
-check((await host.locator('dialog.ask').textContent()).includes('Export › PDF'), 'PowerPoint file is refused with export-to-PDF advice');
+check((await host.locator('dialog.ask').textContent()).includes('Export › PDF'), 'Keynote file is refused with export-to-PDF advice');
 await host.click('dialog.ask button[type=submit]');
 await host.waitForFunction(() => [...document.querySelectorAll('.card .thumb')].every((t) => t.style.backgroundImage));
 check(true, 'every slide card has a thumbnail');
@@ -254,9 +255,43 @@ if (gotFull) {
   console.log('SKIP  headless Chromium gave no page full screen');
 }
 
+// PowerPoint: each slide becomes a picture, with a note to check them.
+await host.bringToFront();
+const before4 = await host.evaluate(() => window.cpwt.state.show.slides.length);
+await host.setInputFiles('#filePicker', [pptx]);
+await host.waitForSelector('dialog.ask[open]', { timeout: 60000 });
+const pptxNote = await host.locator('dialog.ask').textContent();
+check(pptxNote.includes('added 5 slides') && pptxNote.includes('1 chart'), 'PowerPoint deck adds 5 slides and says the chart was left out');
+await host.click('dialog.ask button[type=submit]');
+check(await host.evaluate((n) => window.cpwt.state.show.slides.length === n + 5, before4), 'PowerPoint slides are in the list');
+const lyric = await host.evaluate(async () => {
+  const { get } = await import('./js/db.js');
+  const s = window.cpwt.state.show.slides.find((x) => x.name === 'Church deck 2');
+  const row = await get('media', s.media);
+  const bmp = await createImageBitmap(row.blob);
+  const c = new OffscreenCanvas(bmp.width, bmp.height);
+  const g = c.getContext('2d');
+  g.drawImage(bmp, 0, 0);
+  const corner = [...g.getImageData(20, 20, 1, 1).data];
+  let light = 0;
+  const d = g.getImageData(0, Math.round(bmp.height * 0.4), bmp.width, Math.round(bmp.height * 0.2)).data;
+  for (let i = 0; i < d.length; i += 4) if (d[i] > 240 && d[i + 1] > 240 && d[i + 2] > 240) light++;
+  return { w: bmp.width, corner, light };
+});
+check(lyric.w === 1920 && lyric.corner[2] > lyric.corner[1] && lyric.light > 2000, `lyrics slide has its picture background and white words (${JSON.stringify(lyric)})`);
+
+// Set every slide to Cut, then Fade, from Settings.
+await host.click('#settingsBtn');
+await host.click('text=Set all to Cut');
+check(await host.evaluate(() => window.cpwt.state.show.slides.every((s) => s.transition === 'cut')), 'Set all to Cut changes every slide');
+await host.click('text=Set all to Fade');
+check(await host.evaluate(() => window.cpwt.state.show.slides.every((s) => s.transition === 'fade')), 'Set all to Fade changes every slide');
+await host.click('dialog.sheet .sheet-head button');
+await host.waitForTimeout(500);
+
 // Reload keeps the show.
 await host.reload();
-await host.waitForFunction(() => window.cpwt && window.cpwt.state.show && window.cpwt.state.show.slides.length === 4);
+await host.waitForFunction(() => window.cpwt && window.cpwt.state.show && window.cpwt.state.show.slides.length === 9);
 check(true, 'slides are still there after a reload');
 
 check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);

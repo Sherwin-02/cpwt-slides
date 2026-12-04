@@ -16,7 +16,8 @@ Everything is stored on the laptop and works without internet once the page has 
 ## Slides
 
 - Drag pictures (JPG, PNG, Canva exports), PDFs or videos (MP4, MOV, WebM) onto the window, or press **+ Add**. Each PDF page becomes a slide.
-- PowerPoint and Keynote: export as PDF first (File › Export › PDF), then add the PDF.
+- PowerPoint (.pptx) files can be added directly: each slide is redrawn as a picture. The look is approximate (fonts the Mac doesn't have, effects and animations differ; charts, SmartArt, tables and embedded videos are left out), so check each slide. For an exact copy, or for Keynote and old .ppt files, export as PDF first (File › Export › PDF) and add the PDF.
+- Settings › **Set all to Fade / Set all to Cut** changes every slide in the show at once; **New slides start with** picks the transition for slides you add.
 - Press **Edit** to rename, rearrange by dragging, add notes, choose Fade or Cut, set the Home picture, delete, and add or rename section headings.
 - Editing never changes the projector. It only changes when you press GO, Show, Back, Home, Black or a hotkey. A live slide that you edit or delete stays on screen until you move on.
 
@@ -43,9 +44,10 @@ Plain ES modules with no build step, cached by a service worker for offline use.
 - `index.html` + `js/app.js`: presenter window
 - `projector.html` + `js/projector.js`: projector window (talks to the presenter over a `BroadcastChannel`, reads media from IndexedDB)
 - `js/media.js`: turns files into slides (PDF pages via the vendored PDF.js)
+- `js/pptx.js`: rough PowerPoint import (reads the .pptx zip and redraws each slide on a canvas)
 - `js/pairing.js`, `js/remote-host.js`, `js/remote-client.js`: phone remote (from Cue Pad)
 - `js/sections.js`, `js/ask.js`: sections and non-blocking dialogs (from Cue Pad)
 
 Cue Pad is on the same origin (sherwin-02.github.io), so this app uses its own IndexedDB name, storage keys and cache names.
 
-Tests: `NODE_PATH=$(npm root -g) node tests/smoke.mjs` (needs Playwright and ffmpeg).
+Tests: `NODE_PATH=$(npm root -g) node tests/smoke.mjs` (needs Playwright and ffmpeg). `tests/Church deck.pptx` is made by `tests/make_pptx.py` (python-pptx).
