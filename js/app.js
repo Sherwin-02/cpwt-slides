@@ -9,7 +9,7 @@ import { sectionsOf, normalize, groupsOf, lastSectionId, moveSlideTo } from './s
 import { ask, tell } from './ask.js';
 import { setupRemoteHost, openPairingSheet } from './remote-host.js';
 
-export const APP_VERSION = '0.1.0';
+export const APP_VERSION = '0.3.0';
 const CHANNEL = 'cpwt-slides-projector';
 const GO_GUARD_MS = 400;
 const COLLAPSE_KEY = 'cpwt-slides.collapsed';
@@ -18,7 +18,7 @@ const FADE_CHOICES = [0.3, 0.5, 0.8, 1, 1.5, 2, 3];
 const state = {
   shows: [],
   show: null,
-  settings: { fadeMs: 800 },
+  settings: { fadeMs: 800, showOnClick: false, newTransition: 'fade' },
   editing: false,
   // What the projector shows. A slide is copied when it goes live, so edits
   // to the list never change what is on screen.
@@ -61,14 +61,19 @@ async function mediaUrl(id, { full = false } = {}) {
 }
 
 let saveTimer = null;
+let pendingSave = null;
 function saveShow() {
   clearTimeout(saveTimer);
   const show = state.show;
-  saveTimer = setTimeout(() => {
+  pendingSave = () => {
+    pendingSave = null;
     show.updatedAt = Date.now();
     db.put('shows', show).catch((err) => banner(`Could not save: ${err.message || err}`));
-  }, 250);
+  };
+  saveTimer = setTimeout(pendingSave, 250);
 }
+// Don't lose the last quarter second of edits if the window closes.
+window.addEventListener('pagehide', () => { clearTimeout(saveTimer); if (pendingSave) pendingSave(); });
 
 function newShow(name) {
   return { id: uid(), name, sections: [], slides: [], homeMedia: null, updatedAt: Date.now() };
@@ -280,6 +285,9 @@ function buildShell() {
       el('button', { class: 'btn', id: 'backBtn', type: 'button', title: 'Previous slide (← or Page Up)', onclick: back }, '◀ Back'),
       el('button', { class: 'btn go', id: 'goBtn', type: 'button', title: 'Show the next slide (Space, → or Page Down)', onclick: go }, 'GO ▶'),
       el('div', { class: 'next-box' }, el('span', { class: 'next-tag' }, 'Next'), el('span', { class: 'next-name', id: 'nextName' }, '–')),
+      el('label', { class: 'click-show', title: 'When ticked, clicking a slide in the list puts it on the projector straight away' },
+        el('input', { type: 'checkbox', id: 'showOnClick', onchange: (e) => setShowOnClick(e.target.checked) }),
+        el('span', {}, 'Show on click')),
       el('button', { class: 'btn state', id: 'homeBtn', type: 'button', 'aria-pressed': 'false', title: 'Show the Home slide (H)', onclick: showHome }, 'Home'),
       el('button', { class: 'btn state', id: 'blackBtn', type: 'button', 'aria-pressed': 'false', title: 'Black screen on or off (B)', onclick: toggleBlack }, 'Black')));
   const sheet = el('dialog', { class: 'sheet', id: 'sheet' });
@@ -329,11 +337,18 @@ function renderStatus() {
   const parts = [];
   if (!projectorOpen()) parts.push(el('span', { class: 'warn' }, 'Projector window not open'));
   else if (state.proj.needsClick) parts.push(el('span', { class: 'warn' }, 'Click the projector screen once to allow video sound'));
-  else if (!state.proj.full) parts.push(el('span', { class: 'warn' }, 'Projector not full screen: click it once'));
+  else if (!state.proj.full) parts.push(el('span', { class: 'warn' }, 'Projector not full screen: click it once, or press ⌃⌘F there'));
   else parts.push('Projector on');
   if (state.remotes) parts.push(` · ${state.remotes} remote${state.remotes > 1 ? 's' : ''}`);
   s.append(...parts);
   $('#projBtn').classList.toggle('primary', !projectorOpen());
+}
+
+function setShowOnClick(on) {
+  state.settings.showOnClick = !!on;
+  db.setMeta('settings', state.settings);
+  $('#showOnClick').checked = state.settings.showOnClick;
+  $('#list').classList.toggle('show-on-click', state.settings.showOnClick);
 }
 
 function toggleEdit() {
@@ -356,11 +371,11 @@ async function addFiles(files, sectionId) {
   if (!files.length) return;
   const show = state.show;
   banner('Adding…', true);
-  const { rows, problems } = await importFiles(files, (msg) => banner(msg, true));
+  const { rows, problems, notes } = await importFiles(files, (msg) => banner(msg, true));
   banner('');
   const section = sectionId === null || sectionId === undefined ? lastSectionId(show) : sectionId;
   const added = rows.map((r) => {
-    const s = { id: uid(), media: r.id, kind: r.kind, name: r.name, transition: 'fade', notes: '' };
+    const s = { id: uid(), media: r.id, kind: r.kind, name: r.name, transition: state.settings.newTransition === 'cut' ? 'cut' : 'fade', notes: '' };
     if (section != null) s.section = section;
     return s;
   });
@@ -372,7 +387,8 @@ async function addFiles(files, sectionId) {
   renderNext();
   changed();
   if (rows.length) banner(`Added ${rows.length} slide${rows.length > 1 ? 's' : ''}.`, true, 3000);
-  if (problems.length) tell(problems.join('\n\n'), 'Some files were not added');
+  if (problems.length) await tell(problems.join('\n\n'), 'Some files were not added');
+  if (notes.length) tell(notes.join('\n\n'), 'Check the PowerPoint slides');
 }
 
 function setupDrop() {
@@ -408,7 +424,7 @@ function renderList() {
     list.append(el('div', { class: 'empty' },
       el('h2', {}, 'No slides yet'),
       el('p', {}, 'Drag pictures, PDFs or videos onto this window, or press + Add. Each PDF page becomes a slide.'),
-      el('p', { class: 'muted' }, 'For PowerPoint or Keynote, export the file as PDF first (File › Export › PDF).'),
+      el('p', { class: 'muted' }, 'PowerPoint .pptx files can be added directly, but the look is approximate. For an exact copy, or for Keynote, export as PDF first (File › Export › PDF).'),
       el('div', { class: 'btn-row', style: { justifyContent: 'center' } },
         el('button', { class: 'btn primary', type: 'button', onclick: () => pickFiles(null) }, '+ Add slides'),
         el('button', { class: 'btn ghost', type: 'button', onclick: addSection }, '+ Section'))));
@@ -494,9 +510,10 @@ function card(slide, index) {
   el('span', { class: 'btn small edit-hint', 'aria-hidden': 'true' }, 'Edit'));
   node.addEventListener('click', () => {
     if (state.editing) openSlideSheet(slide.id);
+    else if (state.settings.showOnClick) showSlide(slide);
     else cue(slide.id);
   });
-  node.addEventListener('dblclick', () => { if (!state.editing) showSlide(slide); });
+  node.addEventListener('dblclick', () => { if (!state.editing && !state.settings.showOnClick) showSlide(slide); });
   node.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && e.target === node) { e.stopPropagation(); e.preventDefault(); node.click(); }
   });
@@ -844,10 +861,21 @@ function switchShow(id) {
 
 let renderHomePreview = () => {};
 
+// Changes the list only: whatever is live stays as it is.
+function setAllTransitions(kind, msgEl) {
+  const list = slides();
+  for (const s of list) s.transition = kind;
+  saveShow();
+  renderList();
+  changed();
+  if (msgEl) msgEl.textContent = `All ${list.length} slide${list.length === 1 ? '' : 's'} now ${kind === 'cut' ? 'cut' : 'fade'} in.`;
+}
+
 function openSettingsSheet() {
   const fade = el('select', {});
   for (const s of FADE_CHOICES) fade.append(el('option', { value: s * 1000, selected: Math.abs(s * 1000 - state.settings.fadeMs) < 1 }, `${s} s`));
   fade.addEventListener('change', () => { state.settings.fadeMs = Number(fade.value); db.setMeta('settings', state.settings); });
+  const allMsg = el('span', { class: 'muted', role: 'status' });
   const preview = el('div', { class: 'home-preview' });
   renderHomePreview = async () => {
     preview.textContent = '';
@@ -866,6 +894,14 @@ function openSettingsSheet() {
   const body = el('div', {},
     el('label', { class: 'field' }, el('span', {}, 'Fade time'), fade,
       el('span', { class: 'muted' }, 'Used by every slide set to Fade, and by Home and Black.')),
+    el('div', { class: 'field' }, el('span', {}, `Transition for every slide in "${state.show.name}"`),
+      el('div', { class: 'btn-row' },
+        el('button', { class: 'btn', type: 'button', onclick: () => setAllTransitions('fade', allMsg) }, 'Set all to Fade'),
+        el('button', { class: 'btn', type: 'button', onclick: () => setAllTransitions('cut', allMsg) }, 'Set all to Cut')),
+      allMsg,
+      el('span', { class: 'muted' }, 'You can still change single slides afterwards in Edit.')),
+    el('div', { class: 'field' }, el('span', {}, 'New slides start with'),
+      el('div', {}, seg([['fade', 'Fade'], ['cut', 'Cut']], state.settings.newTransition === 'cut' ? 'cut' : 'fade', (v) => { state.settings.newTransition = v; db.setMeta('settings', state.settings); }))),
     el('div', { class: 'field' }, el('span', {}, `Home picture for "${state.show.name}"`), preview,
       el('span', { class: 'muted' }, 'Shown at start-up, after the last slide and when you press Home. Without a picture it shows the CPWT logo on the poster background.'),
       el('div', { class: 'btn-row' },
@@ -942,6 +978,7 @@ export async function startPresenter() {
   renderList();
   renderLive();
   renderNext();
+  setShowOnClick(state.settings.showOnClick);
   renderStatus();
   setInterval(renderStatus, 1000);
   bc.postMessage({ t: 'ping' });
@@ -963,5 +1000,5 @@ export async function startPresenter() {
   });
 
   // For automated tests.
-  window.cpwt = { state, go, back, showHome, toggleBlack, cue, showSlide, addFiles, openProjector, snapshot, bus, version: APP_VERSION };
+  window.cpwt = { state, setAllTransitions, go, back, showHome, toggleBlack, cue, showSlide, addFiles, openProjector, setShowOnClick, snapshot, bus, version: APP_VERSION };
 }

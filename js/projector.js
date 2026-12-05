@@ -145,7 +145,7 @@ function status() {
   post({
     t: 'status',
     key: current ? current.key : null,
-    full: !!document.fullscreenElement,
+    full: !!document.fullscreenElement || windowFull(),
     needsClick,
     video: v ? { pos: v.currentTime || 0, dur: isFinite(v.duration) ? v.duration : 0, paused: v.paused, ended: v.ended } : null,
   });
@@ -160,20 +160,55 @@ bc.addEventListener('message', (e) => {
 });
 
 // ---------------------------------------------------------------- full screen
+//
+// On a Mac, Chrome can drop page full screen when you click the other
+// display. So that the audience never sees a small window, the window then
+// stretches itself over the whole projector screen straight away, and goes
+// back to full screen at the next click or key press on it (a clicker or
+// pedal counts). Window-level full screen (⌃⌘F or the green button) isn't
+// affected by clicks elsewhere, so the hint suggests it too.
+
+let wantFull = false; // the operator asked for full screen and hasn't left it with F
+let screenDetails = null;
 
 async function goFull() {
+  wantFull = true;
   try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); } catch {}
 }
 
+async function coverScreen() {
+  try {
+    if (!screenDetails && 'getScreenDetails' in window) {
+      const state = await navigator.permissions.query({ name: 'window-management' }).catch(() => null);
+      if (state && state.state === 'granted') screenDetails = await window.getScreenDetails();
+    }
+  } catch {}
+  const s = screenDetails ? screenDetails.currentScreen : window.screen;
+  const left = s.left ?? s.availLeft ?? 0;
+  const top = s.top ?? s.availTop ?? 0;
+  try {
+    window.moveTo(left, top);
+    window.resizeTo(s.width, s.height);
+  } catch {}
+}
+
 document.addEventListener('fullscreenchange', () => {
-  document.body.classList.toggle('full', !!document.fullscreenElement && !needsClick);
+  const full = !!document.fullscreenElement;
+  document.body.classList.toggle('full', full && !needsClick);
+  if (!full && wantFull) {
+    coverScreen();
+    hintText.textContent = 'Full screen was interrupted. Click here or press any key to fill the screen again. For full screen that stays put, press ⌃⌘F.';
+    hint.hidden = false;
+    clearTimeout(hintTimer);
+    hintTimer = setTimeout(() => { if (!needsClick) hint.hidden = true; }, 4000);
+  }
   status();
 });
 
 document.addEventListener('pointerdown', () => {
   if (needsClick && current && current.video) {
     needsClick = false;
-    hintText.textContent = 'Click anywhere on this screen to fill it. Press F to switch full screen on or off.';
+    hintText.textContent = 'Click anywhere on this screen to fill it. For full screen that stays put when you click the laptop screen, press ⌃⌘F instead.';
     playVideo(current.video);
   }
   goFull();
@@ -183,11 +218,13 @@ document.addEventListener('pointerdown', () => {
 document.addEventListener('keydown', (e) => {
   if (e.key === 'f' || e.key === 'F') {
     e.preventDefault();
-    if (document.fullscreenElement) document.exitFullscreen(); else goFull();
+    if (document.fullscreenElement) { wantFull = false; document.exitFullscreen(); } else goFull();
     return;
   }
   if (e.metaKey || e.ctrlKey || e.altKey) return;
-  if (e.key === 'Escape') return;
+  if (e.key === 'Escape') { wantFull = false; return; }
+  // A key press here (a clicker or pedal) also restores full screen.
+  if (wantFull && !document.fullscreenElement) goFull();
   e.preventDefault();
   post({ t: 'key', key: e.key, repeat: e.repeat });
 });
@@ -205,6 +242,8 @@ function wake() {
   idleTimer = setTimeout(() => document.body.classList.add('idle'), 1500);
   hintTimer = setTimeout(() => { if (!needsClick) hint.hidden = true; }, 8000);
 }
+// Window-level full screen (⌃⌘F) also fills the screen, so report it as full.
+const windowFull = () => window.innerWidth >= screen.width - 2 && window.innerHeight >= screen.height - 2;
 document.addEventListener('pointermove', wake);
 wake();
 

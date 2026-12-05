@@ -15,7 +15,8 @@ export function kindOf(file) {
   const n = (file.name || '').toLowerCase();
   const t = file.type || '';
   if (t === 'application/pdf' || n.endsWith('.pdf')) return 'pdf';
-  if (/\.(pptx?|key)$/.test(n)) return 'slides-file';
+  if (n.endsWith('.pptx') || t === 'application/vnd.openxmlformats-officedocument.presentationml.presentation') return 'pptx';
+  if (/\.(ppt|key|pps|ppsx)$/.test(n)) return 'slides-file';
   if (t.startsWith('video/') || /\.(mp4|m4v|mov|webm)$/.test(n)) return 'video';
   if (t.startsWith('image/') || /\.(jpe?g|png|gif|webp|heic|avif|bmp)$/.test(n)) return 'image';
   return null;
@@ -101,6 +102,23 @@ async function addPdf(file, onProgress) {
   return rows;
 }
 
+async function addPptx(file, onProgress, notes) {
+  const { renderPptx } = await import('./pptx.js');
+  const name = baseName(file.name);
+  const { slides, skipped } = await renderPptx(file, (i, n) => onProgress && onProgress(`${file.name}: slide ${i} of ${n}`));
+  const rows = [];
+  for (let i = 0; i < slides.length; i++) {
+    const c = slides[i].canvas;
+    const blob = await toBlob(c, 'image/png');
+    const thumb = await thumbFrom(c, c.width, c.height);
+    const row = { id: uid(), kind: 'image', name: slides.length > 1 ? `${name} ${i + 1}` : name, type: 'image/png', blob, thumb, w: c.width, h: c.height };
+    await put('media', row);
+    rows.push(row);
+  }
+  notes.push(`${file.name}: added ${rows.length} slide${rows.length === 1 ? '' : 's'}. PowerPoint import is approximate, so check each slide before the service: fonts the Mac doesn't have, effects and animations will look different.${skipped.length ? ` Left out: ${skipped.join(', ')}.` : ''} For an exact copy, export as PDF from PowerPoint or Keynote and add that instead.`);
+  return rows;
+}
+
 function videoInfo(file) {
   return new Promise((resolve, reject) => {
     const v = document.createElement('video');
@@ -142,10 +160,12 @@ async function addVideo(file) {
   return [row];
 }
 
-// Returns { rows, problems } where rows are the new media rows in order.
+// Returns { rows, problems, notes } where rows are the new media rows in
+// order, problems are files that weren't added, and notes are things to check.
 export async function importFiles(files, onProgress) {
   const rows = [];
   const problems = [];
+  const notes = [];
   for (const file of files) {
     const kind = kindOf(file);
     onProgress && onProgress(`Adding ${file.name}…`);
@@ -153,12 +173,14 @@ export async function importFiles(files, onProgress) {
       if (kind === 'image') rows.push(...await addImage(file));
       else if (kind === 'pdf') rows.push(...await addPdf(file, onProgress));
       else if (kind === 'video') rows.push(...await addVideo(file));
-      else if (kind === 'slides-file') problems.push(`${file.name}: PowerPoint and Keynote files can't be shown directly. In PowerPoint or Keynote choose File › Export › PDF, then add the PDF.`);
+      else if (kind === 'pptx') rows.push(...await addPptx(file, onProgress, notes));
+      else if (kind === 'slides-file') problems.push(`${file.name}: only PowerPoint .pptx files can be added directly. For Keynote or old .ppt files choose File › Export › PDF (or save as .pptx), then add that.`);
       else problems.push(`${file.name}: not a picture, PDF or video.`);
     } catch (err) {
       console.error(err);
-      problems.push((err && err.message) || `${file.name}: could not be added.`);
+      const msg = (err && err.message) || 'could not be added.';
+      problems.push(msg.startsWith(file.name) ? msg : `${file.name}: ${msg}`);
     }
   }
-  return { rows, problems };
+  return { rows, problems, notes };
 }
